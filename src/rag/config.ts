@@ -136,13 +136,6 @@ export const ragConfig = {
   youtube: {
     apiKey: process.env.YOUTUBE_API_KEY,
     /**
-     * Hard cap on playlist size. Playlists longer than this are truncated to the
-     * first N videos and the user is told, rather than silently losing the tail.
-     */
-    maxPlaylistVideos:
-      Number(process.env.YOUTUBE_MAX_PLAYLIST_VIDEOS) ||
-      (process.env.VERCEL ? 10 : 200),
-    /**
      * Cap used by playlist video routing. The ask path searches every chunked
      * video in the sources chosen for the question.
      */

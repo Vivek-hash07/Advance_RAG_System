@@ -122,7 +122,14 @@ export async function deleteUserMemory(
   });
   if (!existing) return false;
 
-  await deleteMemoryVector(memoryId);
+  // The database row is the memory. The vector is only a search index, so a
+  // missing Qdrant host must not keep the fact on screen.
+  try {
+    await deleteMemoryVector(memoryId);
+  } catch (error) {
+    console.warn("[memory] vector delete failed:", error);
+  }
+
   await prisma.memory.delete({ where: { id: memoryId } });
   return true;
 }

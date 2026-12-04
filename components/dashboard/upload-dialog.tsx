@@ -81,7 +81,7 @@ function ChoicePrompt({
   ]
 
   return (
-    <div className="grid gap-2 py-4">
+    <div className="grid min-w-0 gap-2 py-4">
       <p className="text-sm text-muted-foreground">
         That link points at a video inside a playlist. Which did you mean?
       </p>
@@ -93,7 +93,7 @@ function ChoicePrompt({
           disabled={isSubmitting}
           onClick={() => onChoose(preference)}
           className={cn(
-            "flex w-full items-center gap-3 rounded-xl border border-border px-3 py-3 text-left transition-colors",
+            "flex w-full min-w-0 items-center gap-3 overflow-hidden rounded-xl border border-border px-3 py-3 text-left transition-colors",
             isSubmitting
               ? "cursor-not-allowed opacity-60"
               : "hover:border-foreground/30 hover:bg-muted/40",
@@ -103,8 +103,8 @@ function ChoicePrompt({
             <Icon className="size-4 text-muted-foreground" />
           </span>
           <span className="min-w-0 flex-1">
-            <span className="block text-sm font-medium">{label}</span>
-            <span className="block truncate text-xs text-muted-foreground">
+            <span className="block truncate text-sm font-medium">{label}</span>
+            <span className="block truncate text-xs text-muted-foreground" title={title}>
               {title}
             </span>
           </span>
@@ -128,6 +128,7 @@ export function UploadDialog({
   const [isDragging, setIsDragging] = useState(false)
   const [isSubmitting, setIsSubmitting] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const dismissedRef = useRef(false)
 
   const option = UPLOAD_OPTIONS.find((item) => item.type === type)
   const isLink = option?.input === "url"
@@ -152,7 +153,7 @@ export function UploadDialog({
   }
 
   function handleOpenChange(nextOpen: boolean) {
-    if (isSubmitting) return
+    dismissedRef.current = !nextOpen
 
     if (!nextOpen) {
       reset()
@@ -168,19 +169,38 @@ export function UploadDialog({
   }
 
   async function submitLink(preference?: "video" | "playlist") {
+    const trimmed = url.trim()
+    const linkKind = type === "webpage" ? "webpage" : "youtube"
+    dismissedRef.current = false
     setIsSubmitting(true)
     setError(null)
 
-    try {
-      await onAddLink(url.trim(), {
-        preference,
-        kind: type === "webpage" ? "webpage" : "youtube",
-      })
+    // Choosing a video or playlist starts an ingest that can take minutes.
+    // Close now so the dialog does not sit disabled until indexing finishes.
+    if (preference) {
       reset()
       onOpenChange(false)
+    }
+
+    try {
+      await onAddLink(trimmed, {
+        preference,
+        kind: linkKind,
+      })
+      if (dismissedRef.current) return
+      if (!preference) {
+        reset()
+        onOpenChange(false)
+      }
     } catch (failure) {
+      if (dismissedRef.current) return
+
       // 409 with a choice is not an error, it is a question.
-      if (failure instanceof ApiError && failure.status === 409) {
+      if (
+        !preference &&
+        failure instanceof ApiError &&
+        failure.status === 409
+      ) {
         const body = failure.body as AmbiguousLinkBody | undefined
 
         if (body?.choice) {
@@ -189,7 +209,15 @@ export function UploadDialog({
         }
       }
 
-      setError(describeFailure(failure))
+      const message = describeFailure(failure)
+      if (preference) {
+        setUrl(trimmed)
+        setError(message)
+        onOpenChange(true)
+        return
+      }
+
+      setError(message)
     } finally {
       setIsSubmitting(false)
     }
@@ -231,7 +259,7 @@ export function UploadDialog({
   return (
     <Dialog open={open} onOpenChange={handleOpenChange}>
       <DialogContent className="sm:max-w-md">
-        <form onSubmit={handleSubmit} className="min-w-0">
+        <form onSubmit={handleSubmit} className="w-full min-w-0">
           <DialogHeader>
             <div className="mb-1 flex size-10 items-center justify-center rounded-lg bg-muted">
               <SourceIcon type={type} className="size-5 text-foreground" />
@@ -362,7 +390,6 @@ export function UploadDialog({
               type="button"
               variant="outline"
               onClick={() => handleOpenChange(false)}
-              disabled={isSubmitting}
             >
               Cancel
             </Button>

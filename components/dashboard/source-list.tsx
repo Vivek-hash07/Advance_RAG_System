@@ -48,60 +48,103 @@ function StatusLabel({ source }: { source: KnowledgeSource }) {
   )
 }
 
+function failureReason(message: string | null): string {
+  const text = message?.trim() ?? ""
+  if (/private or age restricted/i.test(text)) return "Private or age restricted"
+  if (/no longer exists/i.test(text)) return "No longer available"
+  if (/live stream has not started/i.test(text)) return "Livestream not started"
+  if (/no readable transcript|cannot be played/i.test(text)) {
+    return "No readable transcript"
+  }
+  return text || "Couldn't read the transcript"
+}
+
+function groupFailedVideos(videos: KnowledgeSource["failedVideos"]) {
+  const groups: Array<{
+    reason: string
+    videos: KnowledgeSource["failedVideos"]
+  }> = []
+
+  for (const video of videos) {
+    const reason = failureReason(video.errorMessage)
+    const existing = groups.find((group) => group.reason === reason)
+    if (existing) {
+      existing.videos.push(video)
+    } else {
+      groups.push({ reason, videos: [video] })
+    }
+  }
+
+  return groups
+}
+
 function PlaylistHonesty({ source }: { source: KnowledgeSource }) {
   const [open, setOpen] = useState(false)
   const hasFailed = (source.failedCount ?? 0) > 0
   const hasUnavailable = (source.unavailableCount ?? 0) > 0
   const truncated = source.truncated === true
+  const failedGroups = groupFailedVideos(source.failedVideos)
 
   if (!truncated && !hasUnavailable && !hasFailed) return null
 
   return (
-    <div className="mt-1.5 space-y-1">
+    <div className="mt-2 min-w-0 space-y-1.5">
       {truncated ? (
-        <p className="text-xs text-amber-700 dark:text-amber-400">
+        <p className="text-xs leading-snug break-words text-amber-700 dark:text-amber-400">
           Playlist truncated to the ingest cap — later videos were skipped.
         </p>
       ) : null}
       {hasUnavailable ? (
-        <p className="text-xs text-muted-foreground">
+        <p className="text-xs leading-snug break-words text-muted-foreground">
           {source.unavailableCount}{" "}
           {source.unavailableCount === 1 ? "entry was" : "entries were"}{" "}
           private or deleted.
         </p>
       ) : null}
       {hasFailed ? (
-        <div>
+        <div className="min-w-0">
           <button
             type="button"
             onClick={() => setOpen((value) => !value)}
-            className="inline-flex items-center gap-1 text-xs text-destructive"
+            aria-expanded={open}
+            className="flex w-full items-center gap-1.5 text-left text-xs text-amber-700 dark:text-amber-400"
           >
-            <AlertCircleIcon className="size-3" />
-            {source.failedCount}{" "}
-            {source.failedCount === 1 ? "video" : "videos"} failed to index
+            <AlertCircleIcon className="size-3 shrink-0" />
+            <span className="min-w-0 flex-1">
+              {source.failedCount}{" "}
+              {source.failedCount === 1 ? "video" : "videos"} failed to index
+            </span>
             <ChevronDownIcon
               className={cn(
-                "size-3 transition-transform",
+                "size-3 shrink-0 transition-transform",
                 open && "rotate-180",
               )}
             />
           </button>
           {open ? (
-            <ul className="mt-1 space-y-1 border-l border-destructive/30 pl-2">
-              {source.failedVideos.map((video) => (
-                <li key={video.videoId} className="text-xs text-muted-foreground">
-                  <span className="font-medium text-foreground">
-                    {video.title}
-                  </span>
-                  {video.errorMessage ? (
-                    <span className="block min-w-0 break-all text-destructive">
-                      {video.errorMessage}
-                    </span>
-                  ) : null}
-                </li>
+            <div className="mt-1.5 min-w-0 overflow-hidden rounded-md border border-border/80 bg-background/70">
+              {failedGroups.map((group) => (
+                <div
+                  key={group.reason}
+                  className="border-b border-border/70 px-2 py-1.5 last:border-b-0"
+                >
+                  <p className="text-[11px] font-medium break-words text-muted-foreground">
+                    {group.reason}
+                  </p>
+                  <ul className="mt-1 space-y-1">
+                    {group.videos.map((video) => (
+                      <li
+                        key={video.videoId}
+                        title={video.title}
+                        className="line-clamp-2 text-xs leading-snug break-words text-foreground"
+                      >
+                        {video.title}
+                      </li>
+                    ))}
+                  </ul>
+                </div>
               ))}
-            </ul>
+            </div>
           ) : null}
         </div>
       ) : null}
@@ -133,7 +176,8 @@ function SourceRow({
   }
 
   return (
-    <li className="group/source flex min-w-0 items-start gap-2 rounded-lg border border-border/60 bg-muted/20 px-2.5 py-2.5 transition-colors hover:border-border hover:bg-muted">
+    <li className="group/source min-w-0 rounded-lg border border-border/60 bg-muted/20 px-2.5 py-2.5 transition-colors hover:border-border hover:bg-muted">
+      <div className="flex min-w-0 items-start gap-2">
       <input
         type="checkbox"
         className="mt-2 size-3.5 shrink-0 accent-foreground"
@@ -159,21 +203,18 @@ function SourceRow({
         <span className="block truncate text-sm font-medium" title={source.name}>
           {source.name}
         </span>
-        <span className="flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
-          <span>{getSourceTypeLabel(source.sourceKind)}</span>
-          <span>·</span>
+        <span className="block text-xs leading-snug text-muted-foreground">
+          {getSourceTypeLabel(source.sourceKind)}
+          {" · "}
           <StatusLabel source={source} />
-          <span>·</span>
-          <span>{formatRelativeTime(source.createdAt)}</span>
+          {" · "}
+          {formatRelativeTime(source.createdAt)}
         </span>
         {source.status === "failed" && source.errorMessage ? (
           <span className="mt-1 flex min-w-0 items-start gap-1 text-xs text-destructive">
             <AlertCircleIcon className="mt-0.5 size-3 shrink-0" />
-            <span className="min-w-0 break-all">{source.errorMessage}</span>
+            <span className="min-w-0 break-words">{source.errorMessage}</span>
           </span>
-        ) : null}
-        {source.sourceKind === "playlist" ? (
-          <PlaylistHonesty source={source} />
         ) : null}
       </span>
 
@@ -200,6 +241,10 @@ function SourceRow({
           )}
         </Button>
       </span>
+      </div>
+      {source.sourceKind === "playlist" ? (
+        <PlaylistHonesty source={source} />
+      ) : null}
     </li>
   )
 }

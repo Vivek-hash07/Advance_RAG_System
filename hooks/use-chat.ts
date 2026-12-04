@@ -98,13 +98,23 @@ export function useChat(selectedDocumentIds: string[]) {
 
   const removeConversation = useCallback(
     async (id: string) => {
-      await deleteConversation(id)
+      let previous: ConversationSummary[] = []
+      setConversations((current) => {
+        previous = current
+        return current.filter((conversation) => conversation.id !== id)
+      })
       if (conversationId === id) {
         startNewConversation()
       }
-      await refreshConversations()
+
+      try {
+        await deleteConversation(id)
+      } catch (error) {
+        setConversations(previous)
+        throw error
+      }
     },
-    [conversationId, refreshConversations, startNewConversation],
+    [conversationId, startNewConversation],
   )
 
   const send = useCallback(

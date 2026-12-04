@@ -145,12 +145,16 @@ export function DashboardSidebar({
         </div>
 
         {conversations.length > 0 ? (
-          <ul className="mb-4 grid gap-1">
+          <ul className="mb-4 grid min-w-0 gap-1">
             {conversations.map((conversation) => (
-              <li key={conversation.id} className="group flex items-center gap-1">
+              <li
+                key={conversation.id}
+                className="flex min-w-0 items-center gap-1"
+              >
                 <button
                   type="button"
                   onClick={() => onSelectConversation?.(conversation.id)}
+                  title={conversation.title}
                   className={cn(
                     "min-w-0 flex-1 truncate rounded-md px-2.5 py-1.5 text-left text-sm transition-colors",
                     activeConversationId === conversation.id
@@ -165,10 +169,11 @@ export function DashboardSidebar({
                     variant="ghost"
                     size="icon-sm"
                     aria-label={`Delete ${conversation.title}`}
-                    className="opacity-0 group-hover:opacity-100 focus-visible:opacity-100"
+                    title="Delete chat"
+                    className="size-7 shrink-0 text-muted-foreground hover:bg-destructive/10 hover:text-destructive"
                     onClick={() => onDeleteConversation(conversation.id)}
                   >
-                    <Trash2Icon />
+                    <Trash2Icon className="size-3.5" />
                   </Button>
                 ) : null}
               </li>

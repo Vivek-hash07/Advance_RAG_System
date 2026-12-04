@@ -1,4 +1,4 @@
-import { ragConfig, requireYoutubeKey } from "@/src/rag/config";
+import { requireYoutubeKey } from "@/src/rag/config";
 
 const API_ROOT = "https://www.googleapis.com/youtube/v3";
 
@@ -242,30 +242,35 @@ interface PlaylistItemsResponse {
 
 export interface PlaylistListing {
   entries: PlaylistEntry[];
-  /** True when the playlist is longer than the configured cap. */
+  /** Kept for older rows. New listings always walk the whole playlist. */
   truncated: boolean;
   /** Entries the API listed but that cannot be read (private/deleted). */
   unavailableCount: number;
 }
 
 /**
- * Page through a playlist's contents.
+ * Page through a playlist's contents until YouTube has no further page.
  *
- * Each call returns up to 50 items for one quota unit, so even a 200-video
- * playlist costs about 4 units. Private and deleted videos are still listed
- * here — they are counted and dropped rather than failing the whole ingest.
+ * Each call returns up to 50 items for one quota unit. Private and deleted
+ * videos are still listed here — they are counted and dropped rather than
+ * failing the whole ingest. A repeated page token stops the walk so a bad
+ * response cannot loop forever.
  */
 export async function fetchPlaylistEntries(
   playlistId: string,
 ): Promise<PlaylistListing> {
-  const cap = ragConfig.youtube.maxPlaylistVideos;
   const entries: PlaylistEntry[] = [];
 
   let unavailableCount = 0;
-  let truncated = false;
   let pageToken: string | undefined;
+  const seenTokens = new Set<string>();
 
   do {
+    if (pageToken) {
+      if (seenTokens.has(pageToken)) break;
+      seenTokens.add(pageToken);
+    }
+
     const response = await call<PlaylistItemsResponse>("playlistItems", {
       part: "snippet,status",
       playlistId,
@@ -289,11 +294,6 @@ export async function fetchPlaylistEntries(
         continue;
       }
 
-      if (entries.length >= cap) {
-        truncated = true;
-        break;
-      }
-
       entries.push({
         videoId,
         position: snippet.position ?? entries.length,
@@ -302,8 +302,8 @@ export async function fetchPlaylistEntries(
       });
     }
 
-    pageToken = truncated ? undefined : response.nextPageToken;
+    pageToken = response.nextPageToken;
   } while (pageToken);
 
-  return { entries, truncated, unavailableCount };
+  return { entries, truncated: false, unavailableCount };
 }

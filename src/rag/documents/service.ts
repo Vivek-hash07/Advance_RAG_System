@@ -205,8 +205,9 @@ export async function ingestWebpageUrl(
 /**
  * Ingest a YouTube link.
  *
- * Metadata, transcripts, and playlist listings are fetched in this request, so
- * a bad link fails immediately and a good one is searchable when this returns.
+ * A single video is fetched and indexed in this request, so a bad link fails
+ * immediately. A playlist is listed in full here; its transcripts keep
+ * indexing after the response so a long playlist is not cut off.
  */
 export async function ingestYoutubeUrl(
   userId: string,
@@ -344,10 +345,16 @@ async function ingestYoutubePlaylist(
 
   try {
     const listing = await syncPlaylist(playlistId);
-    await indexPlaylistInBackground(playlistId);
+    const unbuilt = await youtube.findUnbuiltPlaylistVideos(playlistId);
+
+    // Transcripts continue after this response. Waiting here would drop the
+    // tail of a long playlist when the request hits its time limit.
+    if (unbuilt.length > 0) {
+      void indexPlaylistInBackground(playlistId);
+    }
 
     return repository.updateDocumentStatus(document.id, {
-      status: "ready",
+      status: unbuilt.length > 0 ? "processing" : "ready",
       errorMessage: null,
       pageCount: listing.videoIds.length,
       name: listing.title,
