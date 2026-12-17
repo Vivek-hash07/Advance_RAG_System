@@ -42,6 +42,21 @@ Copy from `.env.example`. Keep values on their own line — **do not** put `# co
 
 Optional tuning knobs (playlist size, retrieval limits, etc.) are documented in `.env.example`.
 
+## Keep Qdrant awake
+
+The GitHub Actions workflow pings Qdrant every three hours through
+`/api/health/qdrant`. To enable it, configure:
+
+- `CRON_SECRET` in the deployed app's environment
+- `APP_URL` and `QDRANT_HEALTH_CRON_SECRET` as GitHub Actions repository
+  secrets, with `QDRANT_HEALTH_CRON_SECRET` set to the same value as
+  `CRON_SECRET`
+
+Set `APP_URL` to the deployed app origin (for example,
+`https://your-app.vercel.app`, without a trailing slash). The endpoint returns
+success only after Qdrant responds; requests without the matching secret are
+rejected.
+
 ## Run locally
 
 Keep the app on port **3000** so auth URLs stay aligned.

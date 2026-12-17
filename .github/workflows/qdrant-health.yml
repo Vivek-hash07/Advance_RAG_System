@@ -1,0 +1,24 @@
+name: Keep Qdrant awake
+
+on:
+  schedule:
+    - cron: "17 */3 * * *"
+  workflow_dispatch:
+
+jobs:
+  ping:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Ping Qdrant health endpoint
+        env:
+          APP_URL: ${{ secrets.APP_URL }}
+          QDRANT_HEALTH_CRON_SECRET: ${{ secrets.QDRANT_HEALTH_CRON_SECRET }}
+        run: |
+          if [ -z "$APP_URL" ] || [ -z "$QDRANT_HEALTH_CRON_SECRET" ]; then
+            echo "Configure APP_URL and QDRANT_HEALTH_CRON_SECRET repository secrets."
+            exit 1
+          fi
+
+          curl --fail-with-body --silent --show-error --max-time 30 \
+            --header "Authorization: Bearer $QDRANT_HEALTH_CRON_SECRET" \
+            "$APP_URL/api/health/qdrant"

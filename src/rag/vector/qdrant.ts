@@ -36,6 +36,10 @@ export function getQdrantClient(): QdrantClient {
   return client;
 }
 
+export async function pingQdrant(): Promise<void> {
+  await getQdrantClient().getCollections();
+}
+
 function vectorSize(params: unknown): number | null {
   if (!params || typeof params !== "object") return null;
   if ("size" in params && typeof params.size === "number") return params.size;
